@@ -1,0 +1,24 @@
+[project]
+name = "monte-carlo-portfolio-risk"
+version = "1.0.2"
+description = "Production-grade Monte Carlo Portfolio Risk and Stress-Testing Engine"
+readme = "README.md"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --tb=short"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "B", "UP", "SIM"]
+ignore = ["B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"app.py" = ["E501"]

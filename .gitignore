@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local data cache
+data/cache/
+*.parquet
+
+# OS & editors
+.DS_Store
+.vscode/
+.idea/
+
+# Environment
+.env
