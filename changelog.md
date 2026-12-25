@@ -3,6 +3,11 @@
 All notable changes to the Monte Carlo Portfolio Risk & Stress-Testing Engine are documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/).
 
+## [2.0.1] - 2026-12-25
+
+### Fixed
+- Aligned GitHub Actions CI matrix (`3.12`, `3.13`) and `pyproject.toml` (`requires-python = ">=3.12"`, `target-version = "py312"`) with the pinned `numpy==2.5.5` dependency (which requires Python 3.12+), fixing the CI install failure on Python 3.11.
+
 ## [2.0.0] - 2026-12-25
 
 ### Added

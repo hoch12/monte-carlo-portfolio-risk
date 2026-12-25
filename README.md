@@ -71,7 +71,7 @@ $$\min_w \; w^T \Sigma w \;\text{ (GMVP)}, \qquad \max_w \; \frac{w^T\mu - r_f}{
 
 ```text
 MonteCarlo_PortfolioRisk/
-├── .github/workflows/ci.yml    # GitHub Actions CI (Python 3.11-3.13, Ruff, pytest)
+├── .github/workflows/ci.yml    # GitHub Actions CI (Python 3.12-3.13, Ruff, pytest)
 ├── .streamlit/config.toml      # Dark theme & minimal viewer toolbar
 ├── app.py                      # 6-tab Streamlit UI entry point
 ├── src/
