@@ -161,3 +161,29 @@ class TestCachingAndFallback:
         p1 = generate_fallback_prices(DEFAULT_TICKERS, date(2023, 1, 1), date(2024, 1, 1), seed=99)
         p2 = generate_fallback_prices(DEFAULT_TICKERS, date(2023, 1, 1), date(2024, 1, 1), seed=99)
         pd.testing.assert_frame_equal(p1, p2)
+
+    def test_portfolio_presets_are_valid_and_normalized(self) -> None:
+        from src.data_loader import PORTFOLIO_PRESETS
+
+        assert len(PORTFOLIO_PRESETS) >= 4
+        for name, weight_map in PORTFOLIO_PRESETS.items():
+            assert len(weight_map) >= 2, f"Preset {name} needs at least 2 tickers"
+            assert np.isclose(sum(weight_map.values()), 1.0, atol=1e-6)
+            assert all(w > 0.0 for w in weight_map.values())
+
+    def test_cache_write_leaves_no_tmp_files(self, tmp_path: Path) -> None:
+        sample = _sample_prices(60, ("SPY", "TLT"))
+
+        def fake_fetcher(tickers: list[str], start: date, end: date) -> pd.DataFrame:
+            return sample
+
+        res = load_price_data(
+            tickers=["SPY", "TLT"],
+            start_date=date(2024, 1, 1),
+            end_date=date(2024, 5, 1),
+            cache_dir=tmp_path,
+            use_cache=True,
+            fetcher=fake_fetcher,
+        )
+        assert res.cache_path is not None and res.cache_path.exists()
+        assert list(tmp_path.glob("*.tmp")) == []

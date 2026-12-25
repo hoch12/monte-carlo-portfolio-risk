@@ -155,3 +155,68 @@ class TestComponentVaRAndDrawdowns:
         assert np.isclose(summary.median_max_drawdown, 0.25)
         assert np.isclose(summary.worst_max_drawdown, 0.60)
         assert 0.0 <= summary.mean_max_drawdown <= 1.0
+
+    def test_component_cvar_sums_exactly_to_parametric_cvar(self) -> None:
+        prices = generate_fallback_prices(
+            ["SPY", "QQQ", "TLT", "GLD", "NVDA"], date(2022, 1, 1), date(2025, 1, 1), seed=33
+        )
+        stats = estimate_return_statistics(prices)
+        weights = [0.30, 0.25, 0.20, 0.10, 0.15]
+        comp = compute_component_var(
+            stats, weights, initial_investment=100_000.0, confidence_level=0.99, horizon_days=252
+        )
+        param = compute_parametric_var_cvar(
+            stats, weights, initial_investment=100_000.0, confidence_level=0.99, horizon_days=252
+        )
+        assert np.isclose(comp["Component CVaR %"].sum(), param.cvar_pct, atol=1e-10)
+        assert np.isclose(comp["Component CVaR ($)"].sum(), param.cvar_dollar, atol=1e-6)
+
+
+class TestBacktestAndStressMatrix:
+    def test_kupiec_backtest_detects_reasonable_and_extreme_breach_rates(self) -> None:
+        from src.risk_metrics import run_var_backtest
+
+        prices = generate_fallback_prices(
+            ["SPY", "QQQ", "TLT"], date(2022, 1, 1), date(2025, 1, 1), seed=19
+        )
+        bt = run_var_backtest(prices, [0.4, 0.3, 0.3], confidence_level=0.95, window_days=126)
+        assert bt.n_observations > 400
+        assert bt.basel_zone in ("Green", "Yellow", "Red")
+        assert 0.0 <= bt.kupiec_p_value <= 1.0
+        assert bt.kupiec_lr_stat >= 0.0
+        assert bt.n_breaches == int(np.sum(bt.breaches))
+
+    def test_stress_matrix_includes_baseline_and_elevated_crisis_var(self) -> None:
+        from src.risk_metrics import run_stress_matrix
+
+        prices = generate_fallback_prices(
+            ["SPY", "QQQ", "TLT", "GLD", "NVDA"], date(2022, 1, 1), date(2025, 1, 1), seed=41
+        )
+        stats = estimate_return_statistics(prices)
+        df = run_stress_matrix(
+            stats,
+            weights=[0.30, 0.25, 0.20, 0.10, 0.15],
+            horizon_days=126,
+            n_paths=1_500,
+            confidence_level=0.95,
+            seed=42,
+        )
+        assert "Baseline" in list(df["Scenario"])
+        assert "2008 Credit Crisis" in list(df["Scenario"])
+        base_var = float(df.loc[df["Scenario"] == "Baseline", "VaR (%)"].iloc[0])
+        crisis_var = float(df.loc[df["Scenario"] == "2008 Credit Crisis", "VaR (%)"].iloc[0])
+        assert crisis_var > base_var
+        assert (df["CVaR (%)"] >= df["VaR (%)"] - 1e-12).all()
+
+    def test_historical_drawdown_and_rolling_vol(self) -> None:
+        from src.risk_metrics import compute_historical_drawdown_series, compute_rolling_volatility
+
+        prices = generate_fallback_prices(["SPY", "TLT"], date(2023, 1, 1), date(2024, 6, 1))
+        dd = compute_historical_drawdown_series(prices, [0.6, 0.4])
+        assert float(dd.max()) <= 0.0 + 1e-12
+        assert float(dd.min()) >= -1.0
+
+        rvol = compute_rolling_volatility(prices, [0.6, 0.4], windows=(20, 60))
+        assert "20d Volatility" in rvol.columns
+        assert "60d Volatility" in rvol.columns
+        assert (rvol.dropna() >= 0.0).all().all()

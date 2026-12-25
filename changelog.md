@@ -3,6 +3,26 @@
 All notable changes to the Monte Carlo Portfolio Risk & Stress-Testing Engine are documented in this file.
 Versioning follows [Semantic Versioning](https://semver.org/).
 
+## [2.0.0] - 2026-12-25
+
+### Added
+- Long-only portfolio optimization module (`src/optimization.py`) implementing Global Minimum Variance (GMVP), Maximum Sharpe Ratio (Tangency), Equal Risk Contribution (Risk Parity), and Markowitz Efficient Frontier curve + feasible portfolio cloud.
+- Analytical Ledoit-Wolf shrinkage covariance estimator (`cov_method="ledoit_wolf"`) in `src/monte_carlo.py`.
+- Antithetic variates variance reduction (`use_antithetic=True`) and Monte Carlo standard error (`compute_var_mcse`) estimation for empirical VaR quantiles.
+- Daily constant-mix rebalancing simulation mode (`rebalance="daily"`) alongside exact buy-and-hold aggregation.
+- Centralized institutional `STRESS_PRESETS` (including Stagflation Shock) and multi-scenario `run_stress_matrix` evaluator comparing Baseline against all crisis regimes simultaneously.
+- Rolling 1-day out-of-sample Parametric VaR backtest (`run_var_backtest`) with Kupiec Proportion of Failures (POF) likelihood-ratio test, p-value, and Basel III traffic-light classification.
+- Historical underwater drawdown series, rolling annualized volatility (30d/60d), skewness, excess kurtosis, Calmar ratio, benchmark beta, and Euler Component CVaR decomposition.
+- Portfolio Preset Library (`PORTFOLIO_PRESETS`) and atomic temp-file-and-replace cache writes in `src/data_loader.py`.
+- Downloadable CSV VaR Report and JSON Risk Snapshot exports (`build_json_report`).
+- Five new dark-mode Plotly visualizations in `src/visualizations.py`: Efficient Frontier, Stress Scenario Matrix, VaR Backtest with breach markers, Historical Underwater Curve, and Rolling Volatility.
+- Expanded dashboard (`app.py`) from 4 to 6 tabs (`Simulation & Tail Risk`, `VaR Comparison & Backtest`, `Stress-Testing Lab`, `Correlations & Diversification`, `Portfolio Optimization`, `Methodology & Math`).
+- GitHub Actions CI workflow (`.github/workflows/ci.yml`) running Ruff lint and pytest across Python 3.11, 3.12, and 3.13.
+- Expanded test suite (`tests/test_optimization.py` plus new tests across all existing test modules) bringing total automated tests from 33 to 47.
+
+### Changed
+- Improved top-bar spacing, side-by-side Tab 2 layout, and unified 7-section LaTeX mathematical reference in `app.py`.
+
 ## [1.0.2] - 2026-12-24
 
 ### Changed

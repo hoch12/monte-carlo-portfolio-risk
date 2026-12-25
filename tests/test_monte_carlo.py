@@ -187,3 +187,50 @@ class TestReproducibilityAndStress:
         assert corr[0, 0] == 1.0
         assert corr[1, 1] == 0.0
         assert corr[0, 1] == 0.0
+
+    def test_ledoit_wolf_shrinkage_bounds_and_psd(self) -> None:
+        prices = generate_fallback_prices(
+            ["SPY", "QQQ", "TLT", "GLD", "NVDA"], date(2024, 1, 1), date(2024, 8, 1), seed=5
+        )
+        stats_lw = estimate_return_statistics(prices, cov_method="ledoit_wolf")
+        assert stats_lw.cov_method == "ledoit_wolf"
+        assert 0.0 <= stats_lw.shrinkage_intensity <= 1.0
+        eigvals = np.linalg.eigvalsh(stats_lw.cov_annualized)
+        assert np.all(eigvals >= -1e-12)
+        assert np.allclose(stats_lw.cov_annualized, stats_lw.cov_annualized.T)
+
+    def test_antithetic_variates_symmetry_and_reproducibility(self) -> None:
+        corr = np.array([[1.0, 0.5], [0.5, 1.0]])
+        chol = robust_cholesky(corr * 0.04)
+        draws = sample_correlated_innovations(
+            2_000, chol, distribution="normal", use_antithetic=True, rng=np.random.default_rng(7)
+        )
+        # First half and second half are exact negatives -> zero empirical mean.
+        assert np.allclose(np.mean(draws, axis=0), 0.0, atol=1e-14)
+        assert np.allclose(draws[:1_000], -draws[1_000:], atol=1e-14)
+
+    def test_daily_rebalanced_mode_runs_and_preserves_initial_value(self) -> None:
+        prices = generate_fallback_prices(["SPY", "QQQ", "TLT"], date(2023, 1, 1), date(2024, 6, 1))
+        stats = estimate_return_statistics(prices)
+        sim_bh = run_monte_carlo_simulation(
+            stats, [0.4, 0.4, 0.2], horizon_days=60, n_paths=1_000, rebalance="buy_and_hold", seed=9
+        )
+        sim_daily = run_monte_carlo_simulation(
+            stats, [0.4, 0.4, 0.2], horizon_days=60, n_paths=1_000, rebalance="daily", seed=9
+        )
+        assert sim_daily.rebalance == "daily"
+        assert np.all(sim_daily.portfolio_paths[:, 0] == 100_000.0)
+        assert np.all(sim_daily.portfolio_paths > 0.0)
+        assert not np.allclose(sim_bh.portfolio_paths[:, -1], sim_daily.portfolio_paths[:, -1])
+
+    def test_var_mcse_positive_and_shrinks_with_sample_size(self) -> None:
+        from src.monte_carlo import compute_var_mcse
+
+        rng = np.random.default_rng(1)
+        small = rng.normal(0.05, 0.18, size=1_000)
+        large = rng.normal(0.05, 0.18, size=20_000)
+        se_small = compute_var_mcse(small, confidence_level=0.95)
+        se_large = compute_var_mcse(large, confidence_level=0.95)
+        assert se_small > 0.0
+        assert se_large > 0.0
+        assert se_large < se_small

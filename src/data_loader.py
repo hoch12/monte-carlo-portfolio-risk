@@ -23,6 +23,31 @@ DEFAULT_WEIGHTS: dict[str, float] = {
     "GLD": 0.10,
     "NVDA": 0.15,
 }
+PORTFOLIO_PRESETS: dict[str, dict[str, float]] = {
+    "Default Growth & Hedge": dict(DEFAULT_WEIGHTS),
+    "Classic 60/40": {"SPY": 0.60, "TLT": 0.40},
+    "All-Weather Parity": {
+        "SPY": 0.30,
+        "TLT": 0.40,
+        "IEF": 0.15,
+        "GLD": 0.08,
+        "DBC": 0.07,
+    },
+    "AI & Tech Concentration": {
+        "NVDA": 0.25,
+        "MSFT": 0.25,
+        "AAPL": 0.20,
+        "QQQ": 0.20,
+        "TLT": 0.10,
+    },
+    "Defensive Income": {
+        "SPY": 0.25,
+        "BND": 0.35,
+        "IEF": 0.20,
+        "GLD": 0.10,
+        "JPM": 0.10,
+    },
+}
 DEFAULT_CACHE_DIR = Path(__file__).resolve().parent.parent / "data" / "cache"
 MIN_REQUIRED_OBSERVATIONS = 30
 TRADING_DAYS_PER_YEAR = 252
@@ -215,15 +240,19 @@ def _parquet_available() -> bool:
 
 
 def _save_to_cache(prices: pd.DataFrame, cache_dir: Path, cache_key: str) -> Path:
-    """Persist validated prices to local Parquet (preferred) or CSV cache."""
+    """Persist validated prices atomically to local Parquet (preferred) or CSV cache."""
     cache_dir.mkdir(parents=True, exist_ok=True)
     if _parquet_available():
         path = cache_dir / f"{cache_key}.parquet"
-        prices.to_parquet(path)
+        tmp_path = cache_dir / f"{cache_key}.parquet.tmp"
+        prices.to_parquet(tmp_path)
+        tmp_path.replace(path)
         return path
 
     path = cache_dir / f"{cache_key}.csv"
-    prices.to_csv(path, index=True)
+    tmp_path = cache_dir / f"{cache_key}.csv.tmp"
+    prices.to_csv(tmp_path, index=True)
+    tmp_path.replace(path)
     return path
 
 

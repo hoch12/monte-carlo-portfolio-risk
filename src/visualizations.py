@@ -6,6 +6,9 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
+from src.optimization import EfficientFrontierResult
+from src.risk_metrics import HistoricalBacktestResult
+
 # Consistent dark institutional palette
 BG_COLOR = "#0B0F19"
 PAPER_COLOR = "#111827"
@@ -17,7 +20,6 @@ EMERALD = "#34D399"
 AMBER = "#FBBF24"
 ROSE = "#FB7185"
 INDIGO = "#818CF8"
-SLATE_LINE = "#64748B"
 
 SERIES_COLORS = [CYAN, EMERALD, AMBER, INDIGO, ROSE, "#38BDF8", "#A78BFA", "#F472B6"]
 
@@ -31,7 +33,7 @@ def _apply_dark_layout(
 ) -> go.Figure:
     """Apply consistent dark-mode styling across all Plotly charts."""
     fig.update_layout(
-        title={"text": title, "font": {"size": 16, "color": TEXT_COLOR}, "x": 0.01},
+        title={"text": title, "font": {"size": 15, "color": TEXT_COLOR}, "x": 0.01},
         paper_bgcolor=PAPER_COLOR,
         plot_bgcolor=BG_COLOR,
         font={"color": TEXT_COLOR, "family": "Inter, system-ui, -apple-system, sans-serif"},
@@ -56,7 +58,7 @@ def _apply_dark_layout(
             "font": {"size": 12, "color": TEXT_COLOR},
             "bgcolor": "rgba(0,0,0,0)",
         },
-        margin={"l": 60, "r": 24, "t": 62, "b": 52},
+        margin={"l": 62, "r": 24, "t": 68, "b": 52},
         height=height,
         hovermode="x unified",
     )
@@ -76,15 +78,9 @@ def build_fan_chart(
 
     fig = go.Figure()
 
-    # Outer 5th-95th percentile band
     fig.add_trace(
         go.Scatter(
-            x=days,
-            y=p95,
-            mode="lines",
-            line={"width": 0},
-            showlegend=False,
-            hoverinfo="skip",
+            x=days, y=p95, mode="lines", line={"width": 0}, showlegend=False, hoverinfo="skip"
         )
     )
     fig.add_trace(
@@ -100,15 +96,9 @@ def build_fan_chart(
         )
     )
 
-    # Inner 25th-75th percentile band
     fig.add_trace(
         go.Scatter(
-            x=days,
-            y=p75,
-            mode="lines",
-            line={"width": 0},
-            showlegend=False,
-            hoverinfo="skip",
+            x=days, y=p75, mode="lines", line={"width": 0}, showlegend=False, hoverinfo="skip"
         )
     )
     fig.add_trace(
@@ -124,7 +114,6 @@ def build_fan_chart(
         )
     )
 
-    # Faint individual sample trajectories
     rng = np.random.default_rng(seed)
     n_sample = min(sample_paths_count, portfolio_paths.shape[0])
     indices = rng.choice(portfolio_paths.shape[0], size=n_sample, replace=False)
@@ -140,7 +129,6 @@ def build_fan_chart(
             )
         )
 
-    # Key percentile boundary lines
     fig.add_trace(
         go.Scatter(
             x=days,
@@ -172,7 +160,6 @@ def build_fan_chart(
         )
     )
 
-    # Initial investment reference line
     fig.add_hline(
         y=initial_investment,
         line_dash="dash",
@@ -202,7 +189,7 @@ def build_terminal_distribution_chart(
     var_99_pct: float,
     cvar_99_pct: float,
     view_mode: str = "dollars",
-    title: str = "Terminal Distribution with VaR and CVaR Thresholds",
+    title: str = "Terminal Distribution & Tail Thresholds",
 ) -> go.Figure:
     """Build histogram of terminal wealth or returns with VaR/CVaR vertical markers."""
     if view_mode == "dollars":
@@ -224,8 +211,6 @@ def build_terminal_distribution_chart(
         ref_x = 0.0
         fmt = "{:+.1f}%"
 
-    # Clip display range to 0.2%-99.8% quantiles to prevent extreme Student-t outliers
-    # from squashing the histogram body visually.
     q_low, q_high = np.quantile(values, [0.002, 0.998])
     display_low = min(q_low, cvar_99_x)
     display_high = max(q_high, ref_x)
@@ -243,14 +228,13 @@ def build_terminal_distribution_chart(
     )
 
     markers = [
-        (var_95_x, AMBER, "dash", f"95% VaR ({fmt.format(var_95_x)})", "top left"),
-        (cvar_95_x, "#F97316", "solid", f"95% CVaR ({fmt.format(cvar_95_x)})", "bottom left"),
-        (var_99_x, ROSE, "dash", f"99% VaR ({fmt.format(var_99_x)})", "top right"),
-        (cvar_99_x, "#EF4444", "solid", f"99% CVaR ({fmt.format(cvar_99_x)})", "bottom right"),
+        (var_95_x, AMBER, "dash", f"95% VaR ({fmt.format(var_95_x)})"),
+        (cvar_95_x, "#F97316", "solid", f"95% CVaR ({fmt.format(cvar_95_x)})"),
+        (var_99_x, ROSE, "dash", f"99% VaR ({fmt.format(var_99_x)})"),
+        (cvar_99_x, "#EF4444", "solid", f"99% CVaR ({fmt.format(cvar_99_x)})"),
     ]
-    # Add lines with non-overlapping annotation offsets.
     y_positions = [0.98, 0.87, 0.76, 0.65]
-    for (x_val, color, dash, label, _), y_pos in zip(markers, y_positions, strict=True):
+    for (x_val, color, dash, label), y_pos in zip(markers, y_positions, strict=True):
         fig.add_vline(x=x_val, line_color=color, line_dash=dash, line_width=2.0)
         fig.add_annotation(
             x=x_val,
@@ -423,10 +407,159 @@ def build_tail_overlay_chart(
         title="Normal GBM vs. Multivariate Student-t Tail Comparison",
         xaxis_title="Terminal Return (%)",
         yaxis_title="Probability Density",
-        height=390,
+        height=420,
     )
     fig.update_layout(barmode="overlay", hovermode="closest")
     fig.update_xaxes(ticksuffix="%")
+    return fig
+
+
+def build_backtest_chart(backtest: HistoricalBacktestResult) -> go.Figure:
+    """Plot realized daily returns vs. rolling 1-day VaR threshold highlighting breaches."""
+    rets_pct = backtest.daily_returns * 100.0
+    var_line_pct = -backtest.var_thresholds * 100.0
+    breach_dates = backtest.dates[backtest.breaches]
+    breach_rets = rets_pct[backtest.breaches]
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=backtest.dates,
+            y=rets_pct,
+            mode="lines",
+            name="Daily Return (%)",
+            line={"color": "rgba(34, 211, 238, 0.72)", "width": 1.1},
+            hovertemplate="%{x|%Y-%m-%d}<br>Return: %{y:+.2f}%<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=backtest.dates,
+            y=var_line_pct,
+            mode="lines",
+            name=f"-{backtest.confidence_level * 100:.0f}% Rolling VaR",
+            line={"color": AMBER, "width": 1.8, "dash": "dash"},
+            hovertemplate="%{x|%Y-%m-%d}<br>VaR Limit: %{y:.2f}%<extra></extra>",
+        )
+    )
+    if len(breach_dates) > 0:
+        fig.add_trace(
+            go.Scatter(
+                x=breach_dates,
+                y=breach_rets,
+                mode="markers",
+                name=f"Breaches ({backtest.n_breaches})",
+                marker={"color": ROSE, "size": 7, "symbol": "circle-open-dot"},
+                hovertemplate="%{x|%Y-%m-%d}<br>Breach: %{y:+.2f}%<extra></extra>",
+            )
+        )
+
+    _apply_dark_layout(
+        fig,
+        title=(
+            f"Rolling 1-Day Parametric VaR Backtest "
+            f"({backtest.confidence_level * 100:.0f}%, {backtest.window_days}d window)"
+        ),
+        xaxis_title="Date",
+        yaxis_title="Daily Return (%)",
+        height=400,
+    )
+    fig.update_yaxes(ticksuffix="%")
+    return fig
+
+
+def build_underwater_chart(drawdown_series: pd.Series) -> go.Figure:
+    """Plot historical peak-to-trough portfolio underwater drawdown curve."""
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=drawdown_series.index,
+            y=drawdown_series.to_numpy(dtype=float) * 100.0,
+            mode="lines",
+            name="Historical Drawdown",
+            line={"color": ROSE, "width": 1.5},
+            fill="tozeroy",
+            fillcolor="rgba(251, 113, 133, 0.22)",
+            hovertemplate="%{x|%Y-%m-%d}<br>Drawdown: %{y:.2f}%<extra></extra>",
+        )
+    )
+    _apply_dark_layout(
+        fig,
+        title="Historical Portfolio Drawdown (Underwater Curve)",
+        xaxis_title="Date",
+        yaxis_title="Drawdown (%)",
+        height=360,
+    )
+    fig.update_yaxes(ticksuffix="%")
+    return fig
+
+
+def build_rolling_volatility_chart(rolling_vol_df: pd.DataFrame) -> go.Figure:
+    """Plot rolling annualized portfolio volatility regimes."""
+    fig = go.Figure()
+    for idx, col in enumerate(rolling_vol_df.columns):
+        fig.add_trace(
+            go.Scatter(
+                x=rolling_vol_df.index,
+                y=rolling_vol_df[col] * 100.0,
+                mode="lines",
+                name=col,
+                line={"color": SERIES_COLORS[idx % len(SERIES_COLORS)], "width": 1.9},
+                hovertemplate=f"{col}: " + "%{y:.1f}%<extra></extra>",
+            )
+        )
+    _apply_dark_layout(
+        fig,
+        title="Rolling Annualized Portfolio Volatility",
+        xaxis_title="Date",
+        yaxis_title="Annualized Volatility (%)",
+        height=360,
+    )
+    fig.update_yaxes(ticksuffix="%")
+    return fig
+
+
+def build_stress_matrix_chart(
+    stress_df: pd.DataFrame, confidence_level: float = 0.95
+) -> go.Figure:
+    """Compare Baseline and crisis scenario VaR, CVaR, and Median Max Drawdown."""
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(
+            x=stress_df["Scenario"],
+            y=stress_df["VaR (%)"] * 100.0,
+            name=f"{confidence_level * 100:.0f}% VaR (%)",
+            marker_color=CYAN,
+            hovertemplate="%{x}<br>VaR: %{y:.2f}%<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Bar(
+            x=stress_df["Scenario"],
+            y=stress_df["CVaR (%)"] * 100.0,
+            name=f"{confidence_level * 100:.0f}% CVaR (%)",
+            marker_color=ROSE,
+            hovertemplate="%{x}<br>CVaR: %{y:.2f}%<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Bar(
+            x=stress_df["Scenario"],
+            y=stress_df["Median Max DD"] * 100.0,
+            name="Median Max DD (%)",
+            marker_color=AMBER,
+            hovertemplate="%{x}<br>Median Max DD: %{y:.2f}%<extra></extra>",
+        )
+    )
+    _apply_dark_layout(
+        fig,
+        title=f"Multi-Scenario Stress Comparison ({confidence_level * 100:.0f}% Confidence)",
+        xaxis_title="",
+        yaxis_title="Loss / Drawdown (%)",
+        height=430,
+    )
+    fig.update_layout(barmode="group")
+    fig.update_yaxes(ticksuffix="%")
     return fig
 
 
@@ -489,7 +622,7 @@ def build_risk_contribution_chart(component_df: pd.DataFrame) -> go.Figure:
 
     _apply_dark_layout(
         fig,
-        title="Capital Weight vs. Portfolio Volatility Contribution",
+        title="Capital Weight vs. Volatility Contribution",
         xaxis_title="Asset",
         yaxis_title="Share (%)",
         height=390,
@@ -522,4 +655,76 @@ def build_historical_prices_chart(prices: pd.DataFrame) -> go.Figure:
         yaxis_title="Indexed Price (Base 100)",
         height=380,
     )
+    return fig
+
+
+def build_efficient_frontier_chart(result: EfficientFrontierResult) -> go.Figure:
+    """Plot feasible portfolio cloud, efficient frontier curve, and optimal markers."""
+    fig = go.Figure()
+
+    fig.add_trace(
+        go.Scatter(
+            x=result.cloud_volatilities * 100.0,
+            y=result.cloud_returns * 100.0,
+            mode="markers",
+            name="Feasible Portfolios",
+            marker={
+                "size": 4.5,
+                "color": result.cloud_sharpes,
+                "colorscale": "Viridis",
+                "opacity": 0.55,
+                "colorbar": {"title": "Sharpe", "tickfont": {"color": MUTED_TEXT}},
+            },
+            hovertemplate="Vol: %{x:.2f}%<br>Return: %{y:.2f}%<extra>Feasible</extra>",
+        )
+    )
+
+    fig.add_trace(
+        go.Scatter(
+            x=result.frontier_volatilities * 100.0,
+            y=result.frontier_returns * 100.0,
+            mode="lines",
+            name="Efficient Frontier",
+            line={"color": CYAN, "width": 2.6},
+            hovertemplate="Vol: %{x:.2f}%<br>Return: %{y:.2f}%<extra>Frontier</extra>",
+        )
+    )
+
+    highlights = [
+        (result.current, AMBER, "diamond", 13),
+        (result.min_variance, EMERALD, "circle", 12),
+        (result.max_sharpe, ROSE, "star", 15),
+        (result.risk_parity, INDIGO, "square", 12),
+    ]
+    for port, color, symbol, size in highlights:
+        fig.add_trace(
+            go.Scatter(
+                x=[port.volatility * 100.0],
+                y=[port.expected_return * 100.0],
+                mode="markers",
+                name=port.name,
+                marker={
+                    "color": color,
+                    "symbol": symbol,
+                    "size": size,
+                    "line": {"color": "#F9FAFB", "width": 1.2},
+                },
+                hovertemplate=(
+                    f"{port.name}<br>Vol: {port.volatility * 100:.2f}%<br>"
+                    f"Return: {port.expected_return * 100:.2f}%<br>"
+                    f"Sharpe: {port.sharpe_ratio:.2f}<extra></extra>"
+                ),
+            )
+        )
+
+    _apply_dark_layout(
+        fig,
+        title="Markowitz Efficient Frontier & Optimal Allocations",
+        xaxis_title="Annualized Volatility (%)",
+        yaxis_title="Expected Annualized Return (%)",
+        height=460,
+    )
+    fig.update_layout(hovermode="closest")
+    fig.update_xaxes(ticksuffix="%")
+    fig.update_yaxes(ticksuffix="%")
     return fig

@@ -1,6 +1,6 @@
 [project]
 name = "monte-carlo-portfolio-risk"
-version = "1.0.2"
+version = "2.0.0"
 description = "Production-grade Monte Carlo Portfolio Risk and Stress-Testing Engine"
 readme = "README.md"
 requires-python = ">=3.10"
